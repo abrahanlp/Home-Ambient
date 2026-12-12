@@ -15,6 +15,17 @@ spi:
   clk_pin: GPIO2
   mosi_pin: GPIO5
 
+# Variables not lost on sleep_mode
+globals:
+  - id: low_vcc_mode
+    type: bool
+    restore_value: true
+    initial_value: 'false'
+
+# Sleep mode configuration
+deep_sleep:
+  id: deep_sleep_vcc
+  
 # BME68X Device
 bme68x_bsec2_i2c:
   i2c_id: i2c_a
@@ -40,7 +51,24 @@ sensor:
           send_every: 8
       - multiply: 2.470
       - delta: 0.1
-
+    on_value:
+          then:
+            - lambda: |-
+                if (x < 3.3f) {
+                  id(low_vcc_mode) = true;
+                } else if (x > 4.0f) {
+                  id(low_vcc_mode) = false;
+                }
+            - if:
+                condition:
+                  lambda: 'return id(low_vcc_mode);'
+                then:
+                  - switch.turn_off: heater_switch
+                  - light.turn_off: rgb_led
+                  - deep_sleep.enter:
+                      id: deep_sleep_vcc
+                      sleep_duration: 5min
+    
   # Analog temperature monitor
   - platform: adc
     pin: GPIO0
